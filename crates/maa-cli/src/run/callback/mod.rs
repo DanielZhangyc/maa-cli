@@ -106,15 +106,27 @@ impl MaaCallback {
                 message.get("details")?.get("uuid")?.as_str()?
             ),
             "ConnectFailed" => error!(
-                "Failed to connect to android device, {}, Please check your connect configuration: {}",
+                "Failed to connect to device, {}, Please check your connect configuration: {}",
                 message.get("why")?.as_str()?,
                 json_pretty(message.get("details")?)
+            ),
+            "ScreenCapturePermissionDenied" => error!(
+                "Screen Recording permission denied (macOS TCC): {}",
+                message.get("why").and_then(Value::as_str).unwrap_or_default()
+            ),
+            "WindowMinimized" => error!(
+                "Target window is minimized or invisible: {}",
+                message.get("why").and_then(Value::as_str).unwrap_or_default()
             ),
             // Resolution
             "ResolutionGot" => debug!(
                 "Got Resolution: {} × {}",
                 message.get("details")?.get("width")?.as_i64()?,
                 message.get("details")?.get("height")?.as_i64()?
+            ),
+            "ResolutionChanged" => error!(
+                "Window resolution changed: {}",
+                json_pretty(message.get("details")?)
             ),
             "UnsupportedResolution" => error!("{}", "UnsupportedResolution"),
             "ResolutionError" => error!("{}", "ResolutionAcquisitionFailure"),
@@ -132,19 +144,43 @@ impl MaaCallback {
 
             // Screen Capture
             "ScreencapFailed" => error!("{}", "ScreencapFailed"),
-            "FastestWayToScreencap" => info!(
-                "{} {} {}",
-                "FastestWayToScreencap",
-                message.get("details")?.get("method")?.as_str()?,
-                message.get("details")?.get("cost")?.as_i64()?,
-            ),
-            "ScreencapCost" => debug!(
-                "{} {} ({} ~ {})",
-                "ScreencapCost",
-                message.get("details")?.get("avg")?.as_i64()?,
-                message.get("details")?.get("min")?.as_i64()?,
-                message.get("details")?.get("max")?.as_i64()?,
-            ),
+            "FastestWayToScreencap" => {
+                let details = message.get("details")?;
+                let method = details.get("method")?.as_str()?;
+                if method == "FineWineSCK"
+                    && let Some(cost_ms) = details.get("cost_ms").and_then(Value::as_f64)
+                {
+                    info!("{} {} {:.2}ms", "FastestWayToScreencap", method, cost_ms);
+                } else {
+                    info!(
+                        "{} {} {}",
+                        "FastestWayToScreencap",
+                        method,
+                        details.get("cost")?.as_i64()?,
+                    );
+                }
+            }
+            "ScreencapCost" => {
+                let details = message.get("details")?;
+                if let (Some(avg_ms), Some(min_ms), Some(max_ms)) = (
+                    details.get("avg_ms").and_then(Value::as_f64),
+                    details.get("min_ms").and_then(Value::as_f64),
+                    details.get("max_ms").and_then(Value::as_f64),
+                ) {
+                    debug!(
+                        "{} {:.2}ms ({:.2}ms ~ {:.2}ms)",
+                        "ScreencapCost", avg_ms, min_ms, max_ms,
+                    );
+                } else {
+                    debug!(
+                        "{} {} ({} ~ {})",
+                        "ScreencapCost",
+                        details.get("avg")?.as_i64()?,
+                        details.get("min")?.as_i64()?,
+                        details.get("max")?.as_i64()?,
+                    );
+                }
+            }
 
             "TouchModeNotAvailable" => error!("{}", "TouchModeNotAvailable"),
             _ => trace!("{}: {}", "Unknown Connection Info", json_pretty(message)),

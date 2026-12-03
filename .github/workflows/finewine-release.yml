@@ -1,0 +1,37 @@
+name: FineWine macOS arm64 Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.7.8-finewine.1)'
+        required: true
+        type: string
+  push:
+    tags:
+      - '*-finewine*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-cli:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build & Test maa-cli
+        run: |
+          cargo test -p maa-types --all-features
+          cargo build --release -p maa-cli
+      - name: Package & Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          ASSET="maa-cli-${TAG}-macos-arm64.tar.gz"
+          tar -czf "$ASSET" -C target/release maa
+          gh release create "$TAG" "$ASSET" \
+            --title "maa-cli ${TAG} (macOS arm64 FineWine)" \
+            --notes "macOS Apple Silicon maa-cli with FineWine preset and PC platform_diff resource layering." \
+            || gh release upload "$TAG" "$ASSET" --clobber

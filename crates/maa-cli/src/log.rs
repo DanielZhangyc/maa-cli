@@ -78,6 +78,7 @@ impl Args {
 
 fn default_level() -> log::Level {
     std::env::var_os("MAA_LOG")
+        .or_else(|| std::env::var_os("RUST_LOG"))
         .and_then(|s| s.to_str().and_then(|s| s.parse().ok()))
         .unwrap_or(log::Level::Warn)
 }

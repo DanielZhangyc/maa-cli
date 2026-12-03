@@ -32,6 +32,10 @@ impl AsstConfig {
             info!("Detected connection with PlayTools");
             instance_options.force_playtools();
             resource.use_platform_diff_resource("iOS");
+        } else if matches!(connection.preset, Preset::FineWine) {
+            info!("Detected connection with FineWine");
+            instance_options.force_finewine();
+            resource.use_platform_diff_resource("PC");
         }
 
         Self {
@@ -128,10 +132,10 @@ impl ConnectionConfig {
 
         debug!(
             "Connecting to {address} with config {config} via {}",
-            if matches!(self.preset, Preset::PlayCover) {
-                "PlayTools"
-            } else {
-                adb_path.as_ref()
+            match self.preset {
+                Preset::PlayCover => "PlayTools",
+                Preset::FineWine => "FineWine",
+                _ => adb_path.as_ref(),
             }
         );
 
@@ -144,6 +148,7 @@ impl ConnectionConfig {
 pub enum Preset {
     MuMuPro,
     PlayCover,
+    FineWine,
     Waydroid,
     Androws,
     #[default]
@@ -171,6 +176,7 @@ impl<'de> Deserialize<'de> for Preset {
                 match value {
                     "MuMuPro" => Ok(Preset::MuMuPro),
                     "PlayCover" | "PlayTools" => Ok(Preset::PlayCover),
+                    "FineWine" | "finewine" => Ok(Preset::FineWine),
                     "ADB" | "Adb" | "adb" => Ok(Preset::Adb),
                     "Waydroid" | "waydroid" => Ok(Preset::Waydroid),
                     "Androws" | "androws" => Ok(Preset::Androws),
@@ -192,7 +198,7 @@ impl Preset {
             Preset::MuMuPro => Cow::Borrowed(
                 "/Applications/MuMuPlayer.app/Contents/MacOS/MuMuEmulator.app/Contents/MacOS/tools/adb",
             ),
-            Preset::PlayCover => Cow::Borrowed(""),
+            Preset::PlayCover | Preset::FineWine => Cow::Borrowed(""),
             Preset::Waydroid | Preset::Adb => Cow::Borrowed("adb"),
             Preset::Androws => {
                 #[cfg(windows)]
@@ -208,6 +214,7 @@ impl Preset {
         match self {
             Preset::MuMuPro => "127.0.0.1:16384".into(),
             Preset::PlayCover => "127.0.0.1:1717".into(),
+            Preset::FineWine => "auto".into(),
             Preset::Androws => "127.0.0.1:5555".into(),
             Preset::Waydroid => "waydroid".into(),
             Preset::Adb => std::process::Command::new(adb_path)
@@ -228,6 +235,7 @@ impl Preset {
         match self {
             Preset::Waydroid => "Waydroid",
             Preset::Androws => "Androws",
+            Preset::FineWine => "{}",
             // May be preset specific in the future
             Preset::MuMuPro | Preset::PlayCover | Preset::Adb => config_based_on_os(),
         }
@@ -403,17 +411,18 @@ impl ResourceConfig {
     }
 
     pub fn use_platform_diff_resource(&mut self, resource: impl Into<PathBuf>) -> &mut Self {
+        let resource = resource.into();
         match self.platform_diff_resource.as_ref() {
+            Some(platform_diff_resource) if platform_diff_resource == &resource => {}
             Some(platform_diff_resource) => {
                 warn!(
                     "Platform diff resource {} already set, ignoring {}",
                     platform_diff_resource.display(),
-                    resource.into().display(),
+                    resource.display(),
                 );
             }
             None => {
                 // should not push to resource_base_dirs as this is not a base resource directory
-                let resource = resource.into();
                 info!("Using platform diff resource: {}", resource.display());
                 self.platform_diff_resource = Some(resource);
             }
@@ -584,6 +593,22 @@ impl InstanceOptions {
             None => {
                 info!("Connect with PlayTools set touch mode to MacPlayTools automatically");
                 self.touch_mode = Some(TouchMode::MacPlayTools);
+            }
+            _ => {}
+        }
+
+        self
+    }
+
+    fn force_finewine(&mut self) -> &mut Self {
+        match self.touch_mode {
+            Some(touch_mode) if !matches!(touch_mode, TouchMode::FineWine) => {
+                warn!("Connect with FineWine force touch mode to FineWine");
+                self.touch_mode = Some(TouchMode::FineWine);
+            }
+            None => {
+                info!("Connect with FineWine set touch mode to FineWine automatically");
+                self.touch_mode = Some(TouchMode::FineWine);
             }
             _ => {}
         }
@@ -955,6 +980,8 @@ mod tests {
             assert_de_tokens(&Preset::Adb, &[Token::Str("adb")]);
 
             assert_de_tokens(&Preset::MuMuPro, &[Token::Str("MuMuPro")]);
+            assert_de_tokens(&Preset::FineWine, &[Token::Str("FineWine")]);
+            assert_de_tokens(&Preset::FineWine, &[Token::Str("finewine")]);
             assert_de_tokens(&Preset::Waydroid, &[Token::Str("Waydroid")]);
             assert_de_tokens(&Preset::Waydroid, &[Token::Str("waydroid")]);
             assert_de_tokens(&Preset::Androws, &[Token::Str("Androws")]);
@@ -1011,6 +1038,35 @@ mod tests {
                     Token::Map { len: Some(1) },
                     Token::Str("type"),
                     Token::Str("PlayTools"),
+                    Token::MapEnd,
+                    Token::MapEnd,
+                ],
+            );
+
+            // Auto load PC resource and set touch mode to FineWine
+            assert_de_tokens(
+                &AsstConfig {
+                    connection: ConnectionConfig {
+                        preset: Preset::FineWine,
+                        ..Default::default()
+                    },
+                    resource: ResourceConfig {
+                        platform_diff_resource: Some(PathBuf::from("PC")),
+                        ..Default::default()
+                    },
+                    static_options: Default::default(),
+                    instance_options: InstanceOptions {
+                        touch_mode: Some(TouchMode::FineWine),
+                        ..Default::default()
+                    },
+                    behavior: BehaviorConfig::default(),
+                },
+                &[
+                    Token::Map { len: Some(1) },
+                    Token::Str("connection"),
+                    Token::Map { len: Some(1) },
+                    Token::Str("preset"),
+                    Token::Str("FineWine"),
                     Token::MapEnd,
                     Token::MapEnd,
                 ],
@@ -1105,6 +1161,32 @@ mod tests {
                 }
                 .connect_args(),
                 ("", "127.0.0.1:1717", config_based_on_os()),
+            );
+
+            args_eq(
+                ConnectionConfig {
+                    preset: Preset::FineWine,
+                    adb_path: None,
+                    address: None,
+                    config: None,
+                }
+                .connect_args(),
+                ("", "auto", "{}"),
+            );
+
+            args_eq(
+                ConnectionConfig {
+                    preset: Preset::FineWine,
+                    adb_path: Some("/tmp/fw_auto".to_owned()),
+                    address: Some("/tmp/fw_auto/winemac-1234.sock".to_owned()),
+                    config: Some(r#"{"process_name":"Arknights.exe"}"#.to_owned()),
+                }
+                .connect_args(),
+                (
+                    "/tmp/fw_auto",
+                    "/tmp/fw_auto/winemac-1234.sock",
+                    r#"{"process_name":"Arknights.exe"}"#,
+                ),
             );
 
             args_eq(
@@ -1546,6 +1628,30 @@ mod tests {
             .force_playtools(),
             InstanceOptions {
                 touch_mode: Some(TouchMode::MacPlayTools),
+                ..
+            }
+        );
+
+        assert_matches!(
+            InstanceOptions {
+                touch_mode: None,
+                ..Default::default()
+            }
+            .force_finewine(),
+            InstanceOptions {
+                touch_mode: Some(TouchMode::FineWine),
+                ..
+            }
+        );
+
+        assert_matches!(
+            InstanceOptions {
+                touch_mode: Some(TouchMode::Adb),
+                ..Default::default()
+            }
+            .force_finewine(),
+            InstanceOptions {
+                touch_mode: Some(TouchMode::FineWine),
                 ..
             }
         );

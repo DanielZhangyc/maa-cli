@@ -19,10 +19,14 @@ pub enum TouchMode {
     /// A MaaFramework-based ADB controller that enables emulator-specific fast screencap support,
     /// such as Android Emulator AVD extras.
     MaaFwAdb,
+    /// FineWine macOS background automation bridge for running the PC client under Wine.
+    ///
+    /// If you use preset `FineWine`, you can ignore this option as it's set automatically.
+    FineWine,
 }
 
 impl TouchMode {
-    impl_enum_utils!(TouchMode, 5, TouchMode::Adb);
+    impl_enum_utils!(TouchMode, 6, TouchMode::Adb);
 
     impl_from_str_opt!();
 
@@ -34,6 +38,7 @@ impl TouchMode {
             TouchMode::MaaTouch => "maatouch",
             TouchMode::MacPlayTools => "MacPlayTools",
             TouchMode::MaaFwAdb => "MaaFwAdb",
+            TouchMode::FineWine => "FineWine",
         }
     }
 }
@@ -75,6 +80,8 @@ mod tests {
         assert_eq!("MacPlayTools".parse(), Ok(TouchMode::MacPlayTools));
         assert_eq!("maafwadb".parse(), Ok(TouchMode::MaaFwAdb));
         assert_eq!("MaaFwAdb".parse(), Ok(TouchMode::MaaFwAdb));
+        assert_eq!("finewine".parse(), Ok(TouchMode::FineWine));
+        assert_eq!("FineWine".parse(), Ok(TouchMode::FineWine));
 
         assert_eq!(
             "Unknown".parse::<TouchMode>(),
@@ -82,7 +89,7 @@ mod tests {
         );
         assert_eq!(
             UnknownTouchModeError("Unknown".to_owned()).to_string(),
-            "unknown touch mode `Unknown`, expected one of `adb`, `minitouch`, `maatouch`, `MacPlayTools`, `MaaFwAdb`",
+            "unknown touch mode `Unknown`, expected one of `adb`, `minitouch`, `maatouch`, `MacPlayTools`, `MaaFwAdb`, `FineWine`",
         );
     }
 
@@ -100,16 +107,18 @@ mod tests {
                 TouchMode::MaaTouch,
                 TouchMode::MacPlayTools,
                 TouchMode::MaaFwAdb,
+                TouchMode::FineWine,
             ];
 
             // Test deserializing from string
             assert_de_tokens(&modes, &[
-                Token::Seq { len: Some(5) },
+                Token::Seq { len: Some(6) },
                 Token::Str("adb"),
                 Token::Str("minitouch"),
                 Token::Str("maatouch"),
                 Token::Str("MacPlayTools"),
                 Token::Str("MaaFwAdb"),
+                Token::Str("FineWine"),
                 Token::SeqEnd,
             ]);
         }
@@ -119,7 +128,7 @@ mod tests {
             assert_de_tokens_error::<TouchMode>(
                 &[Token::Str("Unknown")],
                 "unknown variant `Unknown`, expected one of \
-                `adb`, `minitouch`, `maatouch`, `MacPlayTools`, `MaaFwAdb`",
+                `adb`, `minitouch`, `maatouch`, `MacPlayTools`, `MaaFwAdb`, `FineWine`",
             );
 
             assert_de_tokens_error::<TouchMode>(
@@ -135,6 +144,7 @@ mod tests {
             assert_ser_tokens(&TouchMode::MaaTouch, &[Token::Str("maatouch")]);
             assert_ser_tokens(&TouchMode::MacPlayTools, &[Token::Str("MacPlayTools")]);
             assert_ser_tokens(&TouchMode::MaaFwAdb, &[Token::Str("MaaFwAdb")]);
+            assert_ser_tokens(&TouchMode::FineWine, &[Token::Str("FineWine")]);
         }
     }
 
@@ -145,6 +155,7 @@ mod tests {
         assert_eq!(TouchMode::MaaTouch.to_str(), "maatouch");
         assert_eq!(TouchMode::MacPlayTools.to_str(), "MacPlayTools");
         assert_eq!(TouchMode::MaaFwAdb.to_str(), "MaaFwAdb");
+        assert_eq!(TouchMode::FineWine.to_str(), "FineWine");
     }
 
     #[cfg(feature = "ffi")]

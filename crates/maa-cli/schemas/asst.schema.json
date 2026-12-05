@@ -8,7 +8,7 @@
       "properties": {
         "preset": {
           "type": "string",
-          "enum": ["ADB", "PlayCover", "MuMuPro", "Waydroid"],
+          "enum": ["ADB", "PlayCover", "FineWine", "MuMuPro", "Waydroid"],
           "default": "ADB"
         },
         "adb_path": {
@@ -67,17 +67,26 @@
       },
       "required": ["type"]
     },
+    "fineWineConnection": {
+      "type": "object",
+      "properties": {
+        "type": { "const": "FineWine" },
+        "address": { "type": "string" },
+        "config": { "type": "string" }
+      },
+      "required": ["type"]
+    },
     "globalResource": {
       "type": "string",
       "enum": ["txwy", "YoStarEN", "YoStarJP", "YoStarKR"]
     },
     "platformDiffResource": {
       "type": "string",
-      "enum": ["iOS"]
+      "enum": ["iOS", "PC"]
     },
     "touchMode": {
       "type": "string",
-      "enum": ["ADB", "MiniTouch", "MaaTouch", "MacPlayTools", "MaaFwAdb"],
+      "enum": ["ADB", "MiniTouch", "MaaTouch", "MacPlayTools", "MaaFwAdb", "FineWine"],
       "default": "ADB"
     }
   }

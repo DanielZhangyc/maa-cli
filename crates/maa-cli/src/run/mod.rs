@@ -30,14 +30,15 @@ use crate::{
 #[cfg_attr(test, derive(Debug, PartialEq))]
 #[derive(Args, Default)]
 pub struct CommonArgs {
-    /// ADB serial number of device or MaaTools address set in PlayCover
+    /// ADB serial number of device, MaaTools address (PlayCover), or FineWine target
     ///
     /// By default, MaaCore connects to game with ADB,
     /// and this parameter is the serial number of the device
     /// (default to `emulator-5554` if not specified here and not set in config file).
-    /// And if you want to use PlayCover,
-    /// you need to set the connection type to PlayCover in the config file
-    /// and then you can specify the address of MaaTools here.
+    /// If you want to use PlayCover, set the connection preset to `PlayCover` in the config file
+    /// and specify the address of MaaTools here.
+    /// If you want to use FineWine, set the connection preset to `FineWine` in the config file
+    /// and pass `auto`, `<pid>:<wid>`, `<pid>`, or `/path/to/winemac-<pid>.sock` here.
     #[arg(short, long, verbatim_doc_comment)]
     pub addr: Option<String>,
     /// Profile (asst config file) name
@@ -306,8 +307,10 @@ fn load_core() -> Result<()> {
     }
 
     if let Some(lib_dir) = dirs::find_library() {
-        debug!("Loading MaaCore from: {}", lib_dir.display());
-        Assistant::load(lib_dir.join(MAA_CORE_LIB))
+        let lib_path = lib_dir.join(MAA_CORE_LIB);
+        let load_path = dunce::canonicalize(&lib_path).unwrap_or(lib_path);
+        debug!("Loading MaaCore from: {}", load_path.display());
+        Assistant::load(load_path)
     } else {
         debug!("MaaCore not found, trying to load from system library path");
         Assistant::load(MAA_CORE_LIB)

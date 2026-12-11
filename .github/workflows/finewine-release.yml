@@ -1,0 +1,83 @@
+name: FineWine macOS arm64 Release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. finewine-v0.7.8)'
+        required: true
+        type: string
+      ref:
+        description: 'Git ref or commit SHA to build'
+        required: false
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. finewine-v0.7.8)'
+        required: true
+        type: string
+      ref:
+        description: 'Optional Git ref or commit SHA to build (defaults to triggering ref)'
+        required: false
+        type: string
+  push:
+    tags:
+      - 'finewine-*'
+      - '*-finewine*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: finewine-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-cli:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build & Test maa-cli
+        run: |
+          cargo test -p maa-types --all-features
+          cargo build --release -p maa-cli
+
+      - name: Package & Publish Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || github.ref_name }}"
+          TARGET_COMMIT="$(git rev-parse HEAD)"
+          ASSET="maa-cli-${TAG}-macos-arm64.tar.gz"
+          tar -czf "$ASSET" -C target/release maa
+
+          TITLE="maa-cli ${TAG} (macOS arm64 FineWine)"
+          NOTES=$(cat <<EOF
+          macOS Apple Silicon \`maa-cli\` with FineWine preset and PC \`platform_diff\` resource layering.
+
+          <!-- finewine-commit: ${TARGET_COMMIT} -->
+          EOF
+          )
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/${TAG}" \
+              -f sha="$TARGET_COMMIT" -F force=true >/dev/null 2>&1 || true
+            gh release upload "$TAG" "$ASSET" --repo "${{ github.repository }}" --clobber
+            gh release edit "$TAG" --repo "${{ github.repository }}" --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$ASSET" \
+              --repo "${{ github.repository }}" \
+              --target "$TARGET_COMMIT" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
